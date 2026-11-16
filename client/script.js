@@ -87,7 +87,7 @@ document.addEventListener("click", async (e) => {
     });
 
     if (response.ok) {
-        file.remove();
+        window.location.reload();
     }
 })
 
