@@ -1,89 +1,18 @@
-import { body, validationResult, matchedData } from "express-validator";
+import { validationResult } from "express-validator";
 import bcrypt from "bcrypt";
 import prisma from "../lib/prisma.js";
 import { passport } from "../config/passport.js";
-import path from "node:path";
 import multer from "multer";
 import fs from "node:fs/promises";
+import supabase from "../lib/supabase.js";
+import { folderValidation, fileValidation, formValidation} from "../utils/middleware/validation.js"
 
 const upload = multer({
     dest: "client/uploads",
     limits: { fileSize: 5 * 1024 * 1024}
 })
 
-const formValidation = [
-    body("first_name")
-        .isLength({min: 1, max: 255})
-        .withMessage("First name must be between 1 - 255 characters"),
-    body("last_name")
-        .isLength({min: 1, max: 255})
-        .withMessage("Last name must be between 1 - 255 characters"),
-    body("username")
-        .isLength({min: 1, max: 255})
-        .withMessage("Username must be between 1 - 255 characters long")
-        .custom(async (username) => {
-            const user = await prisma.user.findUnique({
-                where: {username}
-            });
 
-            if (user) {
-                throw new Error("Username already in use")
-            }
-
-            return true;
-        }),
-    body("password")
-        .isLength({min: 1, max: 255})
-        .withMessage("Password must be between 1 - 255 characters"),
-    body("email")
-        .trim()
-        .isEmail()
-        .withMessage("Must enter a valid email")
-        .custom(async (email) => {
-            const user = await prisma.user.findUnique({
-                where: {email}
-            });
-
-            if (user) {
-                throw new Error("Email already in use")
-            }
-
-            return true;
-        }),
-    body("confirm_password")
-        .custom((value, { req }) => {
-            return value === req.body.password;
-        })
-        .withMessage("Passwords do not match")
-]
-
-const fileValidation = [
-    body("uploaded_file")
-        .custom((value, { req }) => {
-            if (!req.file) {
-                throw new Error("No file uploaded");
-            }
-            const allowedExtensions = ['.jpg', '.png', '.jpeg', '.webp'];
-            const fileExt = path.extname(req.file.originalname).toLowerCase();
-            const maxSize = 8 * 1024 * 1024;
-            if (!allowedExtensions.includes(fileExt)) {
-                console.log("invalid file type")
-                throw new Error("Invalid file type")
-            }
-
-            if (req.file.size > maxSize) {
-                throw new Error("File to large")
-            }
-
-            return true
-        })
-]
-
-const folderValidation = [
-    body("folder_name")
-        .isLength({min: 1, max: 255})
-        .withMessage("Name must be between 1 - 255 characters")
-]
 
 const getHomeController = async (req, res) => {
     const loneFiles = await prisma.file.findMany({
@@ -91,8 +20,11 @@ const getHomeController = async (req, res) => {
             user_id: req.user.id,
             folder_id: null
         }
-    })
-    res.render("home", {user: req.user, loneFiles});
+    });
+    const errors = req.session.errors || [];
+    delete req.session.errors;
+
+    res.render("home", {user: req.user, loneFiles, errors});
 };
 
 const getFolderController = (req, res) => {
@@ -166,9 +98,8 @@ const postUploadFileController = [
         upload.single("uploaded_file")(req, res, (err) => {
             if (err) {
                 // turn Multer error into errors array
-                return res.render("home", {
-                    errors: [{ msg: err.message}]
-                });
+                req.session.errors = [{msg: err.message}];
+                return res.redirect("/home");
             }
 
             next();
@@ -178,11 +109,16 @@ const postUploadFileController = [
     async (req, res, next) => {
         const errors = validationResult(req);
 
+        // error handling
         if (!errors.isEmpty()) {
             try {
                 if (req.file) {
                     await fs.unlink(req.file.path);
                 }
+
+                req.session.errors = errors.array();
+                return res.redirect("/home");
+
             } catch (err) {
                 console.error(err);
             }
@@ -192,32 +128,54 @@ const postUploadFileController = [
             });
         }
 
+        // get file/folder variables
         const folderId = req.body?.folder_id ?  Number(req.body.folder_id) : null;
         const file = req.file;
 
-        if (folderId) {
-            const folder = await prisma.folder.findFirst({
-                where: {
-                    user_id: req.user.id,
-                    id: folderId
-                }
-            });
-            if (!folder) {next(new Error("You don't own this"))}
-        }
         try {
+            // check folder
+            if (folderId) {
+                const folder = await prisma.folder.findFirst({
+                    where: {
+                        user_id: req.user.id,
+                        id: folderId
+                    }
+                });
+                if (!folder) {return next(new Error("You don't own this"))}
+            }
+
+            // upload file to supabase
+            const fileBuffer = await fs.readFile(req.file.path);
+            const storagePath = `${req.user.id}/${req.file.filename}`
+            const { error } = await supabase.storage
+                .from("user-files")
+                .upload(storagePath, fileBuffer, {
+                    contentType: req.file.mimetype
+                });
+            console.log("queryied supabase")
+            if (error) {
+                console.error(error);
+                next(error);
+            }
+
+            // create prisma record if supabase succeeds
             const uploadedFile = await prisma.file.create({
                 data: {
                     user_id: req.user.id,
                     name: file.filename,
                     sizeByte: file.size,
                     folder_id: folderId,
-                    file_path: file.path,
+                    file_path: storagePath,
                     original_name: file.originalname
                 }
             })
             console.log(uploadedFile)
         }catch(err) {
             console.error(err);
+        }finally {
+            if (req.file) {
+                await fs.unlink(req.file.path);
+            }
         }
         res.redirect("/home");
     }
@@ -276,12 +234,44 @@ const postEditFolderController = [
 const deleteFolderController = async (req, res, next) => {
     try {
         const id = Number(req.params.id);
+        // get all file_paths in folder
+        const folder = await prisma.folder.findFirst({
+            where: {
+                id,
+                user_id: req.user.id
+            },
+            select: {
+                files: {
+                    select: {
+                        file_path: true
+                    }
+                }
+            }
+        });
+        const filePaths = folder?.files.map(file => file.file_path) ?? [];
+        if (!folder) {
+            res.sendStatus(404);
+        }
+
+        // delete folder files from supabase
+        if (filePaths.length > 0) {
+            const { error } = await supabase.storage
+                .from("user-files")
+                .remove(filePaths)
+            if (error) {
+                console.error(error);
+                return next(error);
+            }
+        }
+        
+
+        // delete folder record
         await prisma.folder.delete({
             where: {
                 id,
                 user_id: req.user.id
-            }
-        })
+            },
+        });
         res.sendStatus(204);
     }catch(err) {
         console.error(err);
@@ -292,16 +282,31 @@ const deleteFolderController = async (req, res, next) => {
 const deleteFileController = async (req, res, next) => {
     try {
         const id = Number(req.params.id) ? Number(req.params.id) : null;
+        const file = await prisma.file.findUnique({where: {id: id, user_id: req.user.id}, select: {file_path: true}})
+        if (!file) {return res.sendStatus(404)};
+
+        // delete file from supabase
+        const { data, error } = await supabase.storage
+            .from("user-files")
+            .remove([file.file_path])
+        if (error) {
+            console.error(error);
+            return next(error);
+        }
+        
+        // delete file record
         await prisma.file.delete({
             where: {
                 id: id,
                 user_id: req.user.id
-            }
-        })
+            },
+            select: {file_path: true}
+        });
+
         res.sendStatus(204);
     }catch(err) {
         console.error(err);
-        next(err);
+        return next(err);
     }
 }
 
@@ -328,26 +333,38 @@ const getFileDetailsController = async (req, res, next) => {
     }
 }
 
-
-// downloaded file doesn't show file type
-const downloadFileController = async (req, res) => {
-    const id = Number(req.params.id)
-    const file = await prisma.file.findUnique({
-        where: {
-            user_id: req.user.id,
-            id: id
-        },
-        select: {
-            file_path: true,
-            original_name: true
+const downloadFileController = async (req, res, next) => {
+    try {
+        const id = Number(req.params.id);
+        const file = await prisma.file.findUnique({
+            where: {
+                user_id: req.user.id,
+                id: id
+            },
+            select: {
+                file_path: true,
+                original_name: true
+            }
+        });
+        if (!file) {
+            return res.sendStatus(404);
         }
-    });
 
-    if (file) {
-        const absolutePath = path.resolve(file.file_path);
-        return res.download(absolutePath, file.original_name);
-    };
-    res.sendStatus(204);
+        const { data, error } = await supabase.storage
+            .from("user-files")
+            .download(file.file_path);
+        if (error) return next(error);
+
+        const arrayBuffer = await data.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+
+
+        res.attachment(file.original_name);
+        return res.send(buffer);
+    }catch (err) {
+        next(err);
+    }
+
 }
 
 const getFileController = async (req, res, next) => {
