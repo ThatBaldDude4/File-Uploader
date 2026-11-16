@@ -15,8 +15,8 @@ import {
     deleteFileController,
     downloadFileController,
 } from "../indexController/indexController.js";
-import isAuthenticated from "../utils/middlewear/isAuthenticated.js";
-import loadFolders from "../utils/middlewear/loadFolders.js";
+import isAuthenticated from "../utils/middleware/isAuthenticated.js";
+import loadFolders from "../utils/middleware/loadFolders.js";
 
 const indexRouter = Router();
 
