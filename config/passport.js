@@ -36,7 +36,7 @@ passport.deserializeUser(async (id, done) => {
         done(null, user);
     } catch (err) {
         done(err);
-    }3
+    }
 });
 
 export {
