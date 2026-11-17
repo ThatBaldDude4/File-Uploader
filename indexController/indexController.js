@@ -14,17 +14,22 @@ const upload = multer({
 
 
 
-const getHomeController = async (req, res) => {
-    const loneFiles = await prisma.file.findMany({
-        where: {
-            user_id: req.user.id,
-            folder_id: null
-        }
-    });
-    const errors = req.session.errors || [];
-    delete req.session.errors;
+const getHomeController = async (req, res, next) => {
+    try {
+        const loneFiles = await prisma.file.findMany({
+            where: {
+                user_id: req.user.id,
+                folder_id: null
+            }
+        });
+        const errors = req.session.errors || [];
+        delete req.session.errors;
 
-    res.render("home", {user: req.user, loneFiles, errors});
+        res.render("home", {user: req.user, loneFiles, errors});
+    }catch (err) {
+        console.error(err);
+        return next(err);
+    }
 };
 
 const getFolderController = (req, res) => {
@@ -32,24 +37,25 @@ const getFolderController = (req, res) => {
 };
 
 const getSignupController = (req, res) => {
-    res.render("sign-up")
+    const form_data = req.session.form_data || null;
+    const errors = req.session.errors || [];
+    delete req.session.form_data;
+    delete req.session.errors;
+    res.render("sign-up", {form_data, errors})
 }
 
 const postSignupController = [
     formValidation,
 
-    async (req, res) => {
+    async (req, res, next) => {
         // validate form
         const errors = validationResult(req);
         const {first_name, last_name, email, username, password} = req.body;
 
         if (!errors.isEmpty()) {
-            return res.render("sign-up", {
-                errors: errors.array(),
-                form_data: {
-                    first_name, last_name, email, username
-                }
-            });
+            req.session.form_data = {first_name, last_name, email, username};
+            req.session.errors = errors.array();
+            return res.redirect("/sign-up");
         }
 
         try {
@@ -64,9 +70,14 @@ const postSignupController = [
                 }
             });
 
-            res.render("login-form")
+            return res.redirect("/login")
         }catch(error) {
+            if (error.code === "P2002") {
+                req.session.errors = [{msg: "User already exists"}];
+                return res.redirect("/sign-up");
+            }
             console.error(error)
+            return next(error);
         }
     }
 ]
@@ -123,9 +134,8 @@ const postUploadFileController = [
                 console.error(err);
             }
 
-            return res.render("home", {
-                errors: errors.array()
-            });
+            req.session.errors = errors.array();
+            return res.redirect("/home");
         }
 
         // get file/folder variables
@@ -152,10 +162,10 @@ const postUploadFileController = [
                 .upload(storagePath, fileBuffer, {
                     contentType: req.file.mimetype
                 });
-            console.log("queryied supabase")
+
             if (error) {
                 console.error(error);
-                next(error);
+                return next(error);
             }
 
             // create prisma record if supabase succeeds
@@ -184,12 +194,11 @@ const postUploadFileController = [
 const postAddFolderController = [
     folderValidation,
 
-    async (req, res) => {
+    async (req, res, next) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
-            return res.render("home", {
-                errors: errors.array()
-            });
+            req.session.errors = errors.array();
+            return res.redirect("/home");
         }
 
         try {
@@ -201,6 +210,7 @@ const postAddFolderController = [
             })
         }catch(err) {
             console.error(err);
+            return next(err);
         }
         res.redirect("/home");
     }
@@ -209,12 +219,11 @@ const postAddFolderController = [
 const postEditFolderController = [
     folderValidation,
 
-    async (req, res) => {
+    async (req, res, next) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
-            return res.render("home", {
-                errors: errors.array()
-            });
+            req.session.errors = errors.array();
+            return res.redirect("/home");
         }
 
         try {
@@ -226,6 +235,7 @@ const postEditFolderController = [
             })
         }catch(err) {
             console.error(err);
+            return next(err)
         }
         res.redirect("/home");
     }
@@ -250,7 +260,7 @@ const deleteFolderController = async (req, res, next) => {
         });
         const filePaths = folder?.files.map(file => file.file_path) ?? [];
         if (!folder) {
-            res.sendStatus(404);
+            return res.sendStatus(404);
         }
 
         // delete folder files from supabase
@@ -310,28 +320,6 @@ const deleteFileController = async (req, res, next) => {
     }
 }
 
-const getFileDetailsController = async (req, res, next) => {
-    const id = Number(req.params.id) ? Number(req.params.id) : null;
-    
-    try {
-        const file = await prisma.file.findUnique({
-            where: {
-                user_id: req.user.id,
-                id: id
-            },
-            select: {
-                id: true,
-                created_at: true,
-                sizeByte: true,
-                original_name: true,
-                folder_id
-            }
-        });
-        res.render("file-page", {file})
-    }catch(err) {
-        next(err);
-    }
-}
 
 const downloadFileController = async (req, res, next) => {
     try {
@@ -369,7 +357,6 @@ const downloadFileController = async (req, res, next) => {
 
 const getFileController = async (req, res, next) => {
     const id = Number(req.params.id)
-    console.log(id)
     const file = await prisma.file.findUnique({
         where: {
             user_id: req.user.id,
@@ -382,7 +369,9 @@ const getFileController = async (req, res, next) => {
             original_name: true
         }
     });
-
+    if (!file) {
+        return res.sendStatus(404);
+    }
     res.json(file);
 }
 
@@ -401,6 +390,5 @@ export {
     postEditFolderController,
     deleteFolderController,
     deleteFileController,
-    downloadFileController,
-    getFileDetailsController
+    downloadFileController
 }
