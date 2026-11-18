@@ -21,6 +21,7 @@ model User {
     hash String
     folder Folder[]
     file File[]
+    share Share[]
 }
 
 model Folder {
@@ -31,6 +32,8 @@ model Folder {
     
     user User @relation(fields: [user_id], references: [id])
     user_id Int
+
+    share Share[]
 }
 
 model File {
@@ -53,4 +56,16 @@ model Session {
     sid String @unique
     data String
     expiresAt DateTime
+}
+
+model Share {
+    id String @id @default(uuid())
+
+    user User @relation(fields: [user_id], references: [id])
+    user_id Int
+
+    folder Folder @relation(fields: [folder_id], references: [id], onDelete: Cascade)
+    folder_id Int
+
+    expiration DateTime?
 }
