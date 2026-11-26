@@ -58,7 +58,6 @@ const fileValidation = [
             const fileExt = path.extname(req.file.originalname).toLowerCase();
             const maxSize = 5 * 1024 * 1024;
             if (!allowedExtensions.includes(fileExt)) {
-                console.log("invalid file type")
                 throw new Error("Invalid file type")
             }
 
