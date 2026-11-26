@@ -50,7 +50,7 @@ app.use("/", indexRouter)
 // final route catch
 app.use("*splat", (req, res) => {
     res.status(404).render("404");
-});
+}); 
 
 // error route
 app.use((err, req, res, next) => {
@@ -60,7 +60,7 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, "0.0.0.0", (error) => {
     if (error) {
-        throw error;
+        throw error; 
     }
     console.log("server listening on port ", PORT);
 });
