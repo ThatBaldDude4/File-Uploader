@@ -179,7 +179,7 @@ const postUploadFileController = [
                     original_name: file.originalname
                 }
             })
-            console.log(uploadedFile)
+
         }catch(err) {
             console.error(err);
         }finally {
@@ -324,16 +324,38 @@ const deleteFileController = async (req, res, next) => {
 const downloadFileController = async (req, res, next) => {
     try {
         const id = Number(req.params.id);
-        const file = await prisma.file.findUnique({
-            where: {
-                user_id: req.user.id,
-                id: id
-            },
-            select: {
-                file_path: true,
-                original_name: true
-            }
-        });
+        const shareId = req.query.shareId;
+        let file;
+        if (shareId) {
+            file = await prisma.file.findUnique({
+                where: {
+                    id: id,
+                    folder: {
+                        share: {
+                            some: {
+                                id: shareId,    
+                            }
+                        }
+                    }
+                },
+                select: {
+                    file_path: true,
+                    original_name: true
+                }
+            });
+        } else {
+            file = await prisma.file.findUnique({
+                where: {
+                    id: id,
+                    user_id: req.user.id
+                },
+                select: {
+                    file_path: true,
+                    original_name: true
+                }
+            });
+        }
+
         if (!file) {
             return res.sendStatus(404);
         }
@@ -375,6 +397,67 @@ const getFileController = async (req, res, next) => {
     res.json(file);
 }
 
+const postCreateShareController = async (req, res, next) => {
+    const user_id = req.user.id;
+    const folder_id = Number(req.body.folder_id);
+    const expiration = new Date(req.body.expires_at) ?? null;
+    if (!user_id || !folder_id) { return res.sendStatus(404); }
+
+    try {
+        await prisma.share.create({
+            data: {
+                user_id,
+                folder_id,
+                expiration
+            }
+        })
+    }catch(err) {
+        console.error(err);
+        return next(err);
+    }
+
+    res.redirect("/home");
+};
+
+const getShareFolderController = async (req, res, next) => {
+    try {
+        const shareId = req.params.shareId;
+        const shares = await prisma.share.findMany({
+            where: {
+                id: shareId,
+                OR: [
+                    { expiration: null },
+                    { expiration: { gt: new Date() } }
+                ]
+            },
+            include: {
+                folder: {
+                    include: {
+                        files: {
+                            select: {
+                                original_name: true,
+                                file_path: true,
+                                created_at: true,
+                                sizeByte: true,
+                                id: true
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        if (shares.length > 0) {
+            return res.render("share-folder-page", {shares})
+        }
+
+        res.redirect("/home");
+    }catch(err) {
+        console.error(err);
+        next()
+    }
+}
+
 
 export {
     getHomeController,
@@ -390,5 +473,7 @@ export {
     postEditFolderController,
     deleteFolderController,
     deleteFileController,
-    downloadFileController
+    downloadFileController,
+    postCreateShareController,
+    getShareFolderController
 }
