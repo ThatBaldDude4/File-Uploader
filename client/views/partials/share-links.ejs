@@ -1,0 +1,8 @@
+<% if (locals.share_links) {%>
+    <div class="share-links-container">
+        <% share_links.forEach((link, i) => { %>
+            <a id="share-link" href="<%= link %>"><%= `share(${i})` %></a>
+            <button id="copy-btn" type="button">Copy</button>
+        <% }) %>
+    </div>
+<% }; %>

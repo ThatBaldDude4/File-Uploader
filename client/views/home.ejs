@@ -10,6 +10,7 @@
     <a href="/folder">Home</a>
     <a href="/sign-up">Sign-up</a>
     <dialog class="file-dialog"></dialog>
+    <dialog class="create-share-dialog"></dialog>
     <% if (locals.user) { %>
         <h1><%= user.username %></h1>    
     <% }; %>
@@ -24,12 +25,17 @@
         <p>Upload File</p>
         <%- include('partials/open-dialog-btn', {folderId: ""}) %>
     </div>
+    <%- include('partials/share-dialog') %>
     <%- include('partials/upload-modal') %>
     <%- include('partials/add-folder-form') %>
 
     <%- include('partials/all_non_folder_files') %>
     <%- include('partials/all_folders') %>
 
+    <div class="share-links">
+        <h2>Shared folders</h2>
+        <%- include('partials/share-links') %>
+    </div>
 
     <script src="/script.js" defer></script>
 </body>

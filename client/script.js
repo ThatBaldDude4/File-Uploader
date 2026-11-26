@@ -6,6 +6,7 @@ const deleteBtns = document.querySelectorAll(".delete-folder-btn");
 const deleteFileBtns = document.querySelectorAll(".delete-file-btn");
 const fileDialog = document.querySelector(".file-dialog");
 const uploadDialog = document.querySelector(".upload-dialog");
+const shareDialog = document.querySelector(".share-dialog");
 
 
 document.addEventListener("click", (e) => {
@@ -62,9 +63,11 @@ document.addEventListener("click", async (e) => {
 
     if (response.ok) {
         folder.remove();
+        window.location.reload();
     }
 })
 
+// close dialog listener 
 document.addEventListener("click", (e) => {
     const closeBtn = e.target.closest(".close-dialog");
     if (!closeBtn) {return};
@@ -81,7 +84,7 @@ document.addEventListener("click", async (e) => {
 
     const file = btn.closest(".file-container");
     const id = file.dataset.fileId;
-    console.log(id);
+
     const response = await fetch(`/deleteFile/${id}`, {
         method: "DELETE"
     });
@@ -110,6 +113,16 @@ document.addEventListener("click", async (e) => {
     fileDialog.innerHTML = "";
     fileDialog.append(fileHTML);
     fileDialog.showModal();
+})
+
+document.addEventListener("click", async (e) => {
+    const select = document.querySelector(".share-folder-select");
+    const shareBtn = e.target.closest(".share-folder-btn");
+    if (!shareBtn) {return};
+    const folderId = shareBtn.closest(".folder-container").dataset.folderId;
+    select.value = folderId;
+    
+    shareDialog.showModal();
 })
 
 function createFileElement(file) {

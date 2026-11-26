@@ -1,0 +1,17 @@
+<div class="folder-container" data-folder-id="<%= folder.id ?? '' %>">
+    <h3 class="folder-name" ><%= folder.name %></h3>
+
+    <!-- folder controls -->
+    <% if (!locals.share) { %>
+        <%- include('open-dialog-btn', {folderId: folder.id}) %>
+        <button class="delete-folder-btn">Delete</button>
+        <button class="share-folder-btn">Share</button>
+    <% }; %>
+    
+    <!-- render files -->
+    <% if (folder?.files) { %>
+        <% folder.files.forEach((file) => { %>
+                <%- include('file', {file}) %>
+        <% }) %>   
+    <% }; %>
+</div>

@@ -1,0 +1,5 @@
+<% if (locals.shares) { %>
+    <% shares.forEach((share) => { %>
+        <%- include('folder', {folder: share.folder, share: true, shareId: share.id}) %>
+    <% }); %>
+<% }; %>

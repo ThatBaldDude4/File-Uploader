@@ -1,23 +1,7 @@
 <% if (locals.folders) { %>
     <div class="folders">
         <% folders.forEach((folder) => { %>
-            <div class="folder-container" data-folder-id="<%= folder.id ?? '' %>">
-                <h3 class="folder-name" ><%= folder.name %></h3>
-                <%- include('open-dialog-btn', {folderId: folder.id}) %>
-                <button class="delete-folder-btn">Delete</button>
-                
-                <% if (folder?.files) { %>
-                    <% folder.files.forEach((file) => { %>
-                        <div class="file-container" data-file-id="<%= file.id ?? '' %>">
-                            <h4 >File name: <%= file.original_name %></h4>
-                            <p>Created at: <%= file.created_at %></p>
-                            <p>Size: <%= file.sizeByte / 1000 %>Kb</p>
-                            <a href="/home/files/download/<%= file.id %>" class="download-btn">Download</a>
-                            <button class="delete-file-btn">Delete File</button>
-                        </div>
-                    <% }) %>   
-                <% }; %>
-            </div>
+            <%- include('folder', {folder}) %>
         <% }); %>
     </div>
 <% }; %>
