@@ -460,7 +460,7 @@ const getShareFolderController = async (req, res, next) => {
                 }
             }
         });
-
+        console.log(shares);
         if (shares.length > 0) {
             return res.render("share-folder-page", {shares})
         }
