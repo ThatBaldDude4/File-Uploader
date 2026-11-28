@@ -333,14 +333,14 @@ const downloadFileController = async (req, res, next) => {
                     folder: {
                         share: {
                             some: {
-                                id: shareId,    
+                                id: shareId,
+                                OR: [
+                                    { expiration: null },
+                                    { expiration: { gt: new Date() } }
+                                ]
                             }
                         }
-                    },
-                    OR: [
-                        { expiration: null },
-                        { expiration: { gt: new Date() } }
-                    ]
+                    }
                 },
                 select: {
                     file_path: true,
