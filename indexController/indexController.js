@@ -336,7 +336,11 @@ const downloadFileController = async (req, res, next) => {
                                 id: shareId,    
                             }
                         }
-                    }
+                    },
+                    OR: [
+                        { expiration: null },
+                        { expiration: { gt: new Date() } }
+                    ]
                 },
                 select: {
                     file_path: true,
@@ -402,6 +406,16 @@ const postCreateShareController = async (req, res, next) => {
     const folder_id = Number(req.body.folder_id);
     const expiration = new Date(req.body.expires_at) ?? null;
     if (!user_id || !folder_id) { return res.sendStatus(404); }
+
+    const userFolder = await prisma.folder.findUnique({
+        where: {
+            user_id,
+            id: folder_id
+        }
+    });
+    if (!userFolder) {
+        return res.sendStatus(404);
+    }
 
     try {
         await prisma.share.create({
