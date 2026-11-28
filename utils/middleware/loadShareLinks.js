@@ -11,7 +11,7 @@ export default async function loadShareLinks(req, res, next) {
             }
             });
 
-            res.locals.share_links = linksId.map(({id}) => `${process.env.BASE_URL}home/share/${id}`);
+            res.locals.share_links = linksId.map(({id}) => `${process.env.BASE_URL}/home/share/${id}`);
         }catch(err) {
             console.error(err);
             next(err);
