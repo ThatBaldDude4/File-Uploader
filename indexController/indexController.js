@@ -8,7 +8,7 @@ import supabase from "../lib/supabase.js";
 import { folderValidation, fileValidation, formValidation} from "../utils/middleware/validation.js"
 
 const upload = multer({
-    dest: "client/uploads",
+    dest: "uploads",
     limits: { fileSize: 5 * 1024 * 1024}
 })
 
